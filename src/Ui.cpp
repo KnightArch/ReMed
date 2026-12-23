@@ -7,17 +7,27 @@ enum : uint8_t { C_PUSH, C_POP, C_HOME };
 
 void Ui::begin(IDisplay* disp) {
   d = disp;
+  layout();
+  stack[0] = makeHome();
+  depth = 1;
+  lastActivity = millis();
+  if (!app.clock.valid()) push(makeDateTime(true));   // first boot: ask for the time
+  applyDeferred();
+}
+
+void Ui::layout() {
   sc = d->width() >= 200 ? 2 : 1;
   cw = 6 * sc; chh = 8 * sc;
   lineH = chh + (sc == 2 ? 2 : 0);
   nCols = d->width() / cw;
   nRows = d->height() / lineH;
   if (nCols > 60) nCols = 60;
-  stack[0] = makeHome();
-  depth = 1;
-  lastActivity = millis();
-  if (!app.clock.valid()) push(makeDateTime(true));   // first boot: ask for the time
-  applyDeferred();
+}
+
+void Ui::applyRotation(uint8_t r) {
+  d->setRotation(r);
+  layout();
+  invalidate(true);
 }
 
 void Ui::bootScreen() {

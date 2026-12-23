@@ -104,6 +104,7 @@ void setup() {
   app.light.begin(app.health);
   app.buttons.begin();
   app.disp = createDisplay(app.health);
+  app.disp->setRotation(app.store.cfg.rotation);
   if (app.health.get(HW_DISPLAY).state == HwState::FAIL) app.buzzer.beepError();
   app.alerts.begin(&app.store, &app.clock, &app.buzzer);
   app.net.begin(&app.store, &app.clock, &app.health);

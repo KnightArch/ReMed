@@ -1,5 +1,11 @@
 # ReMed changelog
 
+## 0.1.3 - 2026-11-22
+- New menu: Configuracoes > Tela > Rotacao (0/90/180/270 degrees, live preview, saved in flash).
+  DISPLAY_ROTATION in config.h is now only the first-boot default. OLED offers 0/180 only.
+- Fixed the screen going dark on every clock update: Home and Alert screens now overwrite text
+  in place instead of clearing the whole screen (a clear only happens when the layout changes).
+
 ## 0.1.2 - 2026-11-22
 - Wi-Fi states are now consistent everywhere (Wi-Fi screen, Diagnostico page, serial log):
   DESLIGADO (off), LIGADO (on, no saved network or still connecting),

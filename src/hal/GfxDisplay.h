@@ -10,6 +10,7 @@ class GfxDisplay : public IDisplay {
   virtual uint16_t bg(Style s) const = 0;
 
  public:
+  void setRotation(uint8_t r) override { if (g) g->setRotation(r & 3); }
   int width() const override { return g ? g->width() : 0; }
   int height() const override { return g ? g->height() : 0; }
   void clear(Style s) override { if (g) g->fillScreen(bg(s)); }

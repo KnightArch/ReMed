@@ -21,4 +21,5 @@ class IDisplay {
   virtual void text(int x, int y, const char* s, int size, Style st, bool selected = false) = 0;
   virtual void present() {}                 // flush buffer (OLED, e-ink); no-op on TFT
   virtual void setBrightness(uint8_t v) { (void)v; }
+  virtual void setRotation(uint8_t r) { (void)r; }   // 0..3 = 0/90/180/270 degrees
 };

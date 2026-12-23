@@ -31,6 +31,7 @@ class Ui {
   void push(Screen* s);
   void pop();
   void goHome();
+  void applyRotation(uint8_t r);   // rotate now and re-layout (live preview)
   void invalidate(bool full = false) { dirty = true; if (full) fullClear = true; }
 
   // Drawing helpers
@@ -51,6 +52,7 @@ class Ui {
   int nq = 0;
   bool dirty = true, fullClear = true, wasOta = false;
   uint32_t lastTick = 0, lastActivity = 0, lastOta = 0;
+  void layout();
   void enqueue(uint8_t type, Screen* s);
   void applyDeferred();
   void drawOta(int pct);

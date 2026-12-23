@@ -52,8 +52,9 @@ class HomeScreen : public Screen {
     uint8_t pend = app.alerts.pendingCount();
     bool prob = app.health.anyProblem(), net = app.net.connected();
     if (minute != lastMinute || pend != lastPending || prob != lastProblem || net != lastNet || valid != lastValid) {
+      bool clearAll = (valid != lastValid);   // big clock <-> message: needs a clean slate
       lastMinute = minute; lastPending = pend; lastProblem = prob; lastNet = net; lastValid = valid;
-      ui.invalidate(true);
+      if (clearAll) ui.invalidate(true);      // otherwise just overwrite text in place (no flicker)
       return true;
     }
     return false;
@@ -606,6 +607,7 @@ class AlertScreen : public Screen {
   uint32_t lastMin = 0xFFFFFFFF;
   int lastMed = -2;
   uint8_t lastCnt = 255;
+  bool needClear = true;
 
   static Style styleFor(Level l) {
     return l == Level::SEVERE ? Style::ALERT : l == Level::MODERATE ? Style::WARN : Style::GOOD;
@@ -618,10 +620,12 @@ class AlertScreen : public Screen {
   bool needsRedraw() override {
     const Pending& p = app.alerts.top();
     uint32_t mins = p.late / 60;
-    if (p.level != lastLvl || mins != lastMin || p.med != lastMed || app.alerts.pendingCount() != lastCnt) {
-      lastLvl = p.level; lastMin = mins; lastMed = p.med; lastCnt = app.alerts.pendingCount();
-      ui.invalidate(true);
-      return true;
+    uint8_t cnt = app.alerts.pendingCount();
+    bool structural = (p.level != lastLvl || p.med != lastMed || cnt != lastCnt);
+    if (structural || mins != lastMin) {
+      if (structural) needClear = true;      // colour/layout changed: repaint the background
+      lastLvl = p.level; lastMin = mins; lastMed = p.med; lastCnt = cnt;
+      return true;                           // minute tick only: rows are overwritten in place
     }
     return false;
   }
@@ -634,7 +638,7 @@ class AlertScreen : public Screen {
   void draw() override {
     const Pending& p = app.alerts.top();
     Style st = styleFor(p.level);
-    ui.d->clear(st);
+    if (needClear) { ui.d->clear(st); needClear = false; }
     if (p.med < 0 || p.med >= app.store.count) return;
     const Med& m = app.store.meds[p.med];
     const char* title = p.level == Level::SEVERE ? "ATRASO GRAVE!"
@@ -663,6 +667,45 @@ class AlertScreen : public Screen {
   }
 };
 
+// ============================ Rotation ============================
+class RotationScreen : public Screen {
+  uint8_t orig, cur;
+  bool square;
+
+ public:
+  RotationScreen() {
+    orig = cur = app.store.cfg.rotation;
+    square = ui.d->width() == ui.d->height();   // 90/270 only make sense on a square panel
+  }
+  bool editing() const override { return true; }
+  void onButton(Btn b) override {
+    int dir = b == Btn::UP ? 1 : b == Btn::DOWN ? -1 : 0;
+    if (dir) {
+      if (square) cur = (uint8_t)((cur + 4 + dir) & 3);
+      else cur = (cur == 0) ? 2 : 0;            // OLED 128x64: only 0 or 180
+      ui.applyRotation(cur);                    // live preview
+    } else if (b == Btn::ENTER) {
+      app.store.cfg.rotation = cur;
+      app.store.saveSettings();
+      ui.pop();
+    } else if (b == Btn::BACK) {
+      ui.applyRotation(orig);                   // cancel: restore
+      ui.pop();
+    }
+  }
+  void draw() override {
+    ui.header("Rotacao da tela");
+    char s[24];
+    snprintf(s, sizeof s, "%d graus", cur * 90);
+    ui.row(2, s, Style::ACCENT);
+    ui.row(3, "A tela gira ao vivo", Style::DIM);
+    ui.row(4, "Verde = salvar", Style::DIM);
+    ui.row(5, "Verm = cancelar", Style::DIM);
+    ui.blank(6, ui.nRows - 1);
+    ui.hint("Pretos=gira Verde=OK");
+  }
+};
+
 // ============================ Menu tables & actions ============================
 static void actMeds()      { ui.push(new MedListScreen()); }
 static void actLog()       { ui.push(new LogScreen()); }
@@ -670,6 +713,7 @@ static void actDateTime()  { ui.push(new DateTimeScreen(false)); }
 static void actTz()        { ui.push(new TzScreen()); }
 static void actWifi()      { ui.push(new WifiScreen()); }
 static void actDiag()      { ui.push(new DiagScreen()); }
+static void actRotation()  { ui.push(new RotationScreen()); }
 static void actTestSound() { app.buzzer.test(); }
 static void actSound() {
   app.store.cfg.sound = !app.store.cfg.sound;
@@ -679,12 +723,16 @@ static void actSound() {
 }
 static const char* soundLabel() { return app.store.cfg.sound ? "Som: LIGADO" : "Som: DESLIGADO"; }
 
+static const MenuItem SCREEN_MENU[] = {
+  {"Rotacao", nullptr, nullptr, 0, actRotation},
+};
 static const MenuItem SETTINGS[] = {
   {"Hora e data", nullptr, nullptr, 0, actDateTime},
   {"Fuso horario", nullptr, nullptr, 0, actTz},
   {nullptr, soundLabel, nullptr, 0, actSound},
   {"Testar som", nullptr, nullptr, 0, actTestSound},
   {"Wi-Fi e atualizacao", nullptr, nullptr, 0, actWifi},
+  {"Tela", nullptr, SCREEN_MENU, sizeof(SCREEN_MENU) / sizeof(SCREEN_MENU[0]), nullptr},
 };
 static const MenuItem MAIN_MENU[] = {
   {"Medicamentos", nullptr, nullptr, 0, actMeds},

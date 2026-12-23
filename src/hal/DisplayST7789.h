@@ -30,7 +30,7 @@ class DisplayST7789 : public GfxDisplay {
     pwmDuty(PIN_TFT_BL, LEDC_CH_BACKLIGHT, 255);
     if (PIN_TFT_CS < 0) tft.init(240, 240, SPI_MODE3);  // modules without CS need mode 3
     else tft.init(240, 240);
-    tft.setRotation(DISPLAY_ROTATION);
+    tft.setRotation(0);
     tft.fillScreen(0x0000);
     g = &tft;
     return true;  // SPI gives no way to detect the panel

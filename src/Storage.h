@@ -18,6 +18,7 @@ struct Settings {
   int16_t tzMin = -180;
   bool sound = true;
   bool wifiOn = true;
+  uint8_t rotation = DISPLAY_ROTATION;   // 0..3
   char ssid[33] = {0};
   char pass[65] = {0};    // stored in clear text in flash
 };

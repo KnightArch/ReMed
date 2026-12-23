@@ -22,7 +22,6 @@ class DisplaySSD1306 : public GfxDisplay {
     // periphBegin=false: Wire is already started with our custom pins.
     if (!oled.begin(SSD1306_SWITCHCAPVCC, I2C_ADDR_OLED, true, false)) return false;
     g = &oled;
-    oled.setRotation(DISPLAY_ROTATION);
     oled.clearDisplay();
     oled.display();
     return true;

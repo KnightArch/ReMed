@@ -31,6 +31,7 @@ void Storage::loadSettings() {
   cfg.tzMin = doc["tz"] | -180;
   cfg.sound = doc["snd"] | true;
   cfg.wifiOn = doc["wifi"] | true;
+  cfg.rotation = (uint8_t)((doc["rot"] | (int)DISPLAY_ROTATION) & 3);
   strlcpy(cfg.ssid, doc["ssid"] | "", sizeof cfg.ssid);
   strlcpy(cfg.pass, doc["pass"] | "", sizeof cfg.pass);
 }
@@ -41,6 +42,7 @@ bool Storage::saveSettings() {
   doc["tz"] = cfg.tzMin;
   doc["snd"] = cfg.sound;
   doc["wifi"] = cfg.wifiOn;
+  doc["rot"] = cfg.rotation;
   doc["ssid"] = cfg.ssid;
   doc["pass"] = cfg.pass;
   File f = LittleFS.open("/settings.tmp", "w");
