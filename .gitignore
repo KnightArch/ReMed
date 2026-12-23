@@ -1,32 +1,50 @@
-# Prerequisites
-*.d
+# ---------------------------------------------------------------
+# ReMed - Arduino IDE 2.x sketch (ESP32-S3)
+# ---------------------------------------------------------------
 
-# Compiled Object files
-*.slo
-*.lo
+# Build output (Arduino IDE / arduino-cli / PlatformIO)
+build/
+.pio/
+*.elf
+*.bin
+*.map
+*.hex
 *.o
-*.obj
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
 *.a
-*.lib
+*.d
+compile_commands.json
 
-# Executables
-*.exe
-*.out
-*.app
+# Release packages (publish them via GitHub Releases instead)
+*.zip
+
+# Secrets and personal data: never commit Wi-Fi credentials or OTA passwords
+secrets.h
+credentials.h
+*.secret
+*.local.h
+.env
+settings.json
+meds.json
+log.csv
+
+# Editor / IDE files
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+*.swo
+*~
+.arduino-ide/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Logs and scratch files
+*.log
+*.tmp
+*.bak
+*.orig
+/scratch/
