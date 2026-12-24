@@ -9,13 +9,23 @@ static const BeepStep P_OK[]    = {{2000, 80}, {0, 40}, {3000, 120}};
 static const BeepStep P_ERR[]   = {{1000, 150}, {0, 100}, {1000, 150}, {0, 100}, {1000, 150}};
 static const BeepStep P_CLICK[] = {{2400, 15}};
 
+void Buzzer::idle() {
+  if (attached) { pwmEnd(PIN_BUZZER); attached = false; }
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, BUZZER_ACTIVE_LOW ? HIGH : LOW);   // transistor OFF
+}
+
 void Buzzer::begin() {
-  pwmBegin(PIN_BUZZER, LEDC_CH_BUZZER, BUZZER_BASE_HZ, 8);
-  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, 0);
+  idle();
 }
 
 void Buzzer::startStep() {
-  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, seq[idx].freq);
+  if (seq[idx].freq == 0) {            // pause: really switch the transistor off
+    idle();
+  } else {
+    if (!attached) { pwmBegin(PIN_BUZZER, LEDC_CH_BUZZER, BUZZER_BASE_HZ, 8); attached = true; }
+    pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, seq[idx].freq);
+  }
   stepEnd = millis() + seq[idx].ms;
 }
 
@@ -27,7 +37,7 @@ void Buzzer::play(const BeepStep* s, uint8_t count, bool force) {
 
 void Buzzer::stop() {
   seq = nullptr;
-  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, 0);
+  idle();
 }
 
 void Buzzer::update() {

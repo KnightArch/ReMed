@@ -35,3 +35,10 @@ inline void pwmTone(int pin, int ch, uint32_t freq) {   // freq 0 = silence
   (void)pin; ledcWriteTone(ch, freq);
 #endif
 }
+inline void pwmEnd(int pin) {   // release the pin from PWM so it can be driven as plain GPIO
+#if REMED_CORE3
+  ledcDetach(pin);
+#else
+  ledcDetachPin(pin);
+#endif
+}

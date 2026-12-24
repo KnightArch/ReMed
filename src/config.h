@@ -2,7 +2,7 @@
 // ReMed - central configuration: pins, limits, timings.
 #include <Arduino.h>
 
-#define REMED_VERSION "0.1.3"
+#define REMED_VERSION "0.1.4"
 
 // ---- Capacity --------------------------------------------------------------
 // Raise to 100 if needed: RAM/flash cost is tiny (~100 bytes per medicine).
@@ -21,7 +21,7 @@ constexpr int MED_NAME_LEN = 20;
 
 // Default screen rotation on first boot: 0 = normal, 1 = 90, 2 = 180, 3 = 270 degrees.
 // Afterwards the choice made in Configuracoes > Tela > Rotacao is saved and wins.
-constexpr int DISPLAY_ROTATION = 2;
+constexpr int DISPLAY_ROTATION = 0;
 
 // ---- Pins (ESP32-S3-DevKitC-1) -----------------------------------------------
 // ST7789 on the default FSPI pins. Most 1.3" 240x240 modules have NO CS pin:
@@ -39,7 +39,11 @@ constexpr uint8_t I2C_ADDR_RTC    = 0x68;
 constexpr uint8_t I2C_ADDR_BH1750 = 0x23;
 constexpr uint8_t I2C_ADDR_OLED   = 0x3C;
 
-constexpr int PIN_BUZZER = 6;      // -> 1k -> base of 2N2222
+constexpr int PIN_BUZZER = 6;      // signal pin of the buzzer module
+// true  = the module sounds when the signal is LOW (PNP transistor): idle level is HIGH
+// false = the module sounds when the signal is HIGH (NPN transistor): idle level is LOW
+// Wrong value = transistor ON while silent = it gets HOT. Power such modules from 3V3, not 5V.
+constexpr bool BUZZER_ACTIVE_LOW = true;
 
 constexpr int PIN_BTN_UP   = 15;   // black
 constexpr int PIN_BTN_DOWN = 16;   // black

@@ -1,5 +1,10 @@
 # ReMed changelog
 
+## 0.1.4 - 2026-11-22
+- Fixed the buzzer transistor overheating: new BUZZER_ACTIVE_LOW setting (config.h, default true)
+  holds the signal HIGH while silent, and the pauses between beeps now switch the output off.
+  Hardware: power the buzzer module from 3V3 (not 5V) so a 3.3V signal can turn a PNP module fully off.
+
 ## 0.1.3 - 2026-11-22
 - New menu: Configuracoes > Tela > Rotacao (0/90/180/270 degrees, live preview, saved in flash).
   DISPLAY_ROTATION in config.h is now only the first-boot default. OLED offers 0/180 only.

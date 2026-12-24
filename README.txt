@@ -5,7 +5,7 @@ ReMed - Arduino IDE 2.x sketch (board: ESP32-S3-DevKitC-1 N16R8: 16 MB flash, 8 
    RTClib (Adafruit), BH1750 (Christopher Laws), ArduinoJson 7.x (+ dependencies).
 3) Tools menu:
      Board:                  ESP32S3 Dev Module
-     USB CDC On Boot:        Enabled  (cable in the port labelled USB)  | Disabled (cable in UART)
+     USB CDC On Boot:        Enabled  (cable in the port labelled OTG/USB)  | Disabled (cable in TTL/UART)
      CPU Frequency:          240MHz (WiFi)
      Core Debug Level:       None
      Erase All Flash...:     Disabled
