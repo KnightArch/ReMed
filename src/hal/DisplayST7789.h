@@ -2,6 +2,7 @@
 #include <SPI.h>
 #include <Adafruit_ST7789.h>
 #include "../config.h"
+#include "../Pwm.h"
 #include "GfxDisplay.h"
 
 // 1.3" IPS 240x240 ST7789 over hardware SPI.
@@ -25,9 +26,8 @@ class DisplayST7789 : public GfxDisplay {
 
   bool begin() override {
     SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
-    ledcSetup(LEDC_CH_BACKLIGHT, 5000, 8);
-    ledcAttachPin(PIN_TFT_BL, LEDC_CH_BACKLIGHT);
-    ledcWrite(LEDC_CH_BACKLIGHT, 255);
+    pwmBegin(PIN_TFT_BL, LEDC_CH_BACKLIGHT, 5000, 8);
+    pwmDuty(PIN_TFT_BL, LEDC_CH_BACKLIGHT, 255);
     if (PIN_TFT_CS < 0) tft.init(240, 240, SPI_MODE3);  // modules without CS need mode 3
     else tft.init(240, 240);
     tft.setRotation(0);
@@ -35,5 +35,5 @@ class DisplayST7789 : public GfxDisplay {
     g = &tft;
     return true;  // SPI gives no way to detect the panel
   }
-  void setBrightness(uint8_t v) override { ledcWrite(LEDC_CH_BACKLIGHT, v); }
+  void setBrightness(uint8_t v) override { pwmDuty(PIN_TFT_BL, LEDC_CH_BACKLIGHT, v); }
 };

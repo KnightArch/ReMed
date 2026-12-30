@@ -1,5 +1,6 @@
 #include "Buzzer.h"
 #include "config.h"
+#include "Pwm.h"
 
 static const BeepStep P_DUE[]   = {{BUZZER_BASE_HZ, 250}};
 static const BeepStep P_MOD[]   = {{BUZZER_BASE_HZ, 200}, {0, 150}, {BUZZER_BASE_HZ, 200}};
@@ -9,13 +10,12 @@ static const BeepStep P_ERR[]   = {{1000, 150}, {0, 100}, {1000, 150}, {0, 100},
 static const BeepStep P_CLICK[] = {{2400, 15}};
 
 void Buzzer::begin() {
-  ledcSetup(LEDC_CH_BUZZER, BUZZER_BASE_HZ, 8);
-  ledcAttachPin(PIN_BUZZER, LEDC_CH_BUZZER);
-  ledcWriteTone(LEDC_CH_BUZZER, 0);
+  pwmBegin(PIN_BUZZER, LEDC_CH_BUZZER, BUZZER_BASE_HZ, 8);
+  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, 0);
 }
 
 void Buzzer::startStep() {
-  ledcWriteTone(LEDC_CH_BUZZER, seq[idx].freq);
+  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, seq[idx].freq);
   stepEnd = millis() + seq[idx].ms;
 }
 
@@ -27,7 +27,7 @@ void Buzzer::play(const BeepStep* s, uint8_t count, bool force) {
 
 void Buzzer::stop() {
   seq = nullptr;
-  ledcWriteTone(LEDC_CH_BUZZER, 0);
+  pwmTone(PIN_BUZZER, LEDC_CH_BUZZER, 0);
 }
 
 void Buzzer::update() {

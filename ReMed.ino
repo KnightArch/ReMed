@@ -1,11 +1,11 @@
-// ReMed - medicine reminder. See README.md for wiring and usage.
+// ReMed - medicine reminder (Arduino IDE 2.x sketch). See README.txt for IDE settings.
 #include <Arduino.h>
 #include <Wire.h>
-#include "App.h"
-#include "Ui.h"
-#include "hal/DisplayST7789.h"
-#include "hal/DisplaySSD1306.h"
-#include "hal/DisplayNull.h"
+#include "src/App.h"
+#include "src/Ui.h"
+#include "src/hal/DisplayST7789.h"
+#include "src/hal/DisplaySSD1306.h"
+#include "src/hal/DisplayNull.h"
 
 App app;
 

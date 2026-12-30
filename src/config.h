@@ -2,7 +2,7 @@
 // ReMed - central configuration: pins, limits, timings.
 #include <Arduino.h>
 
-#define REMED_VERSION "0.1.0"
+#define REMED_VERSION "0.1.1"
 
 // ---- Capacity --------------------------------------------------------------
 // Raise to 100 if needed: RAM/flash cost is tiny (~100 bytes per medicine).
@@ -11,7 +11,7 @@
 #endif
 constexpr int MED_NAME_LEN = 20;
 
-// ---- Display selection (set in platformio.ini build_flags) -------------------
+// ---- Display selection: edit the DISPLAY_DRIVER line below to force a driver ----
 #define DISPLAY_AUTO    0
 #define DISPLAY_ST7789  1
 #define DISPLAY_SSD1306 2
