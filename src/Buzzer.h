@@ -1,0 +1,30 @@
+#pragma once
+#include <Arduino.h>
+
+struct BeepStep { uint16_t freq; uint16_t ms; };   // freq 0 = pause
+
+// Non-blocking pattern player for a passive buzzer driven through a transistor.
+class Buzzer {
+ public:
+  void begin();
+  void setEnabled(bool e) { enabled = e; if (!e) stop(); }
+  void update();
+  void stop();
+  bool busy() const { return seq != nullptr; }
+
+  void beepDue();
+  void beepModerate();
+  void beepSevere();
+  void beepOk();
+  void beepError();
+  void click();
+  void test();   // plays even when sound is disabled
+
+ private:
+  const BeepStep* seq = nullptr;
+  uint8_t n = 0, idx = 0;
+  uint32_t stepEnd = 0;
+  bool enabled = true;
+  void play(const BeepStep* s, uint8_t count, bool force = false);
+  void startStep();
+};
