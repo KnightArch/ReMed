@@ -522,6 +522,12 @@ class TzScreen : public Screen {
 };
 
 // ============================ Wi-Fi / OTA info ============================
+static Style wifiStyle(WifiState w) {
+  return w == WifiState::CONNECTED ? Style::GOOD
+       : w == WifiState::DISCONNECTED ? Style::WARN
+       : w == WifiState::ON ? Style::NORMAL : Style::DIM;
+}
+
 class WifiScreen : public Screen {
  public:
   bool needsRedraw() override {
@@ -536,18 +542,17 @@ class WifiScreen : public Screen {
   void draw() override {
     ui.header("Wi-Fi");
     char s[48];
-    snprintf(s, sizeof s, "Wi-Fi: %s", app.store.cfg.wifiOn ? "LIGADO" : "DESLIGADO");
-    ui.row(1, s, app.store.cfg.wifiOn ? Style::GOOD : Style::DIM);
+    snprintf(s, sizeof s, "Estado: %s", app.net.stateText());
+    ui.row(1, s, wifiStyle(app.net.state()));
     snprintf(s, sizeof s, "Rede: %s", app.store.cfg.ssid[0] ? app.store.cfg.ssid : "(nenhuma)");
     ui.row(2, s);
-    snprintf(s, sizeof s, "Estado: %s", app.net.statusText());
-    ui.row(3, s);
     snprintf(s, sizeof s, "IP: %s", app.net.ip().c_str());
-    ui.row(4, s);
-    ui.row(5, "Configurar: pelo USB", Style::DIM);
-    ui.row(6, "OTA: " OTA_HOSTNAME ".local", Style::DIM);
-    ui.blank(7, ui.nRows - 1);
-    ui.hint("Verde=liga/desl Verm=<");
+    ui.row(3, s);
+    char d[200];
+    app.net.describe(d, sizeof d);
+    ui.wrap(4, ui.nRows - 2, d, Style::DIM);
+    ui.row(ui.nRows - 2, "OTA: " OTA_HOSTNAME ".local", Style::DIM);
+    ui.hint(app.store.cfg.wifiOn ? "Verde=DESL. Verm=<" : "Verde=LIGAR Verm=<");
   }
 };
 
@@ -556,6 +561,12 @@ class DiagScreen : public Screen {
   int page = 0;
 
  public:
+  bool needsRedraw() override {            // Wi-Fi page is live
+    if (page != HW_WIFI) return false;
+    static uint32_t last = 0;
+    if (millis() - last > 1000) { last = millis(); return true; }
+    return false;
+  }
   void onButton(Btn b) override {
     if (b == Btn::UP) page = (page + HW_COUNT - 1) % HW_COUNT;
     else if (b == Btn::DOWN) page = (page + 1) % HW_COUNT;
@@ -575,8 +586,16 @@ class DiagScreen : public Screen {
       case HwState::OFF:  st = "DESLIGADO"; sty = Style::DIM; break;
       default: break;
     }
+    char live[200];
+    const char* msg = it.msg;
+    if (page == HW_WIFI) {                  // same words and logic as the Wi-Fi screen
+      st = app.net.stateText();
+      sty = wifiStyle(app.net.state());
+      app.net.describe(live, sizeof live);
+      msg = live;
+    }
     ui.row(2, st, sty);
-    ui.wrap(3, ui.nRows - 1, it.msg);
+    ui.wrap(3, ui.nRows - 1, msg);
     ui.hint("Pretos=pag Verm=sair");
   }
 };

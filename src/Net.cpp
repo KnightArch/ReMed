@@ -16,28 +16,80 @@ void Net::begin(Storage* s, Clock* c, Health* h) {
   start();
 }
 
+WifiState Net::state() const {
+  if (!st->cfg.wifiOn) return WifiState::OFF;
+  if (connected()) return WifiState::CONNECTED;
+  if (!st->cfg.ssid[0]) return WifiState::ON;          // on, but nothing to connect to
+  return failed ? WifiState::DISCONNECTED : WifiState::ON;   // ON = still trying
+}
+
+const char* Net::stateText() const {
+  switch (state()) {
+    case WifiState::OFF: return "DESLIGADO";
+    case WifiState::ON: return "LIGADO";
+    case WifiState::DISCONNECTED: return "DESCONECTADO";
+    default: return "CONECTADO";
+  }
+}
+
+void Net::describe(char* o, size_t n) const {
+  const Settings& c = st->cfg;
+  switch (state()) {
+    case WifiState::OFF:
+      snprintf(o, n, "Wi-Fi desligado. Ligue em Configuracoes > Wi-Fi.");
+      break;
+    case WifiState::ON:
+      if (!c.ssid[0])
+        snprintf(o, n, "Ligado, mas nenhuma rede salva. Pelo USB envie: wifi NOME_DA_REDE|SENHA "
+                       "(configuracao pelo proprio aparelho vem na proxima versao).");
+      else
+        snprintf(o, n, "Ligado. Conectando a '%s'...", c.ssid);
+      break;
+    case WifiState::DISCONNECTED: {
+      wl_status_t s = WiFi.status();
+      if (s == WL_NO_SSID_AVAIL)
+        snprintf(o, n, "Rede '%s' nao encontrada. Fora de alcance ou rede 5 GHz (o ESP32-S3 so usa 2.4 GHz).", c.ssid);
+      else if (s == WL_CONNECT_FAILED)
+        snprintf(o, n, "Falha ao conectar em '%s': senha incorreta?", c.ssid);
+      else
+        snprintf(o, n, "Desconectado de '%s' (status %d). Tentando reconectar em segundo plano.", c.ssid, (int)s);
+      break;
+    }
+    default:
+      snprintf(o, n, "Conectado a '%s', IP %s. Atualizacao sem fio (OTA): %s.local",
+               c.ssid, WiFi.localIP().toString().c_str(), OTA_HOSTNAME);
+      break;
+  }
+}
+
+void Net::report() {
+  char buf[200];
+  describe(buf, sizeof buf);
+  HwState hs = HwState::UNKNOWN;
+  switch (state()) {
+    case WifiState::OFF: hs = HwState::OFF; break;
+    case WifiState::ON: hs = HwState::UNKNOWN; break;
+    case WifiState::DISCONNECTED: hs = HwState::WARN; break;
+    default: hs = HwState::GOOD; break;
+  }
+  hp->set(HW_WIFI, hs, "%s: %s", stateText(), buf);
+}
+
 void Net::start() {
   Settings& cfg = st->cfg;
-  if (!cfg.wifiOn) { active = false; hp->set(HW_WIFI, HwState::OFF, "Wi-Fi desligado nas configuracoes."); return; }
-  if (!cfg.ssid[0]) {
-    active = false;
-    hp->set(HW_WIFI, HwState::OFF,
-            "Nenhuma rede configurada. Pelo USB envie: wifi NOME_DA_REDE|SENHA "
-            "(configuracao pelo proprio aparelho e pelo celular vem na proxima versao).");
-    return;
-  }
+  failed = false; wasConn = false;
+  if (!cfg.wifiOn || !cfg.ssid[0]) { active = false; report(); return; }
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(OTA_HOSTNAME);
   WiFi.setAutoReconnect(true);
   WiFi.begin(cfg.ssid, cfg.pass);
-  active = true; wasConn = false; reported = false;
+  active = true;
   attemptStart = millis();
-  hp->set(HW_WIFI, HwState::UNKNOWN, "Conectando a '%s'...", cfg.ssid);
+  report();
 }
 
 void Net::onConnected() {
-  hp->set(HW_WIFI, HwState::GOOD, "Conectado a '%s', IP %s. Atualizacao sem fio (OTA): %s.local",
-          st->cfg.ssid, WiFi.localIP().toString().c_str(), OTA_HOSTNAME);
+  failed = false;
   configTime(0, 0, "pool.ntp.org", "time.google.com", "a.st1.ntp.br");
   if (!otaStarted) {
     ArduinoOTA.setHostname(OTA_HOSTNAME);
@@ -49,6 +101,7 @@ void Net::onConnected() {
     ArduinoOTA.begin();
     otaStarted = true;
   }
+  report();
 }
 
 void Net::loop() {
@@ -59,18 +112,12 @@ void Net::loop() {
     if (otaStarted) ArduinoOTA.handle();
     return;
   }
-  if (wasConn) {
-    wasConn = false; reported = false; attemptStart = millis();
-    hp->set(HW_WIFI, HwState::WARN, "Conexao Wi-Fi perdida. Tentando reconectar...");
-  } else if (!reported && millis() - attemptStart > 20000) {
-    reported = true;
-    wl_status_t s = WiFi.status();
-    if (s == WL_NO_SSID_AVAIL)
-      hp->set(HW_WIFI, HwState::WARN, "Rede '%s' nao encontrada. Fora de alcance ou rede 5 GHz (o ESP32-S3 so usa 2.4 GHz).", st->cfg.ssid);
-    else if (s == WL_CONNECT_FAILED)
-      hp->set(HW_WIFI, HwState::WARN, "Falha ao conectar em '%s': senha incorreta?", st->cfg.ssid);
-    else
-      hp->set(HW_WIFI, HwState::WARN, "Nao conectou em '%s' apos 20 s (status %d). Continua tentando em segundo plano.", st->cfg.ssid, (int)s);
+  if (wasConn) {                       // connection lost
+    wasConn = false; failed = true; attemptStart = millis();
+    report();
+  } else if (!failed && millis() - attemptStart > 20000) {   // never connected within 20 s
+    failed = true;
+    report();
   }
 }
 
@@ -78,20 +125,14 @@ bool Net::connected() const { return active && WiFi.status() == WL_CONNECTED; }
 int Net::otaPercent() const { return g_otaPct; }
 String Net::ip() const { return connected() ? WiFi.localIP().toString() : String("-"); }
 
-const char* Net::statusText() const {
-  if (!st->cfg.wifiOn) return "desligado";
-  if (!st->cfg.ssid[0]) return "sem rede";
-  return connected() ? "conectado" : "conectando...";
-}
-
 void Net::setEnabled(bool on) {
   st->cfg.wifiOn = on;
   st->saveSettings();
   if (on) { start(); return; }
   WiFi.disconnect(true, false);
   WiFi.mode(WIFI_OFF);
-  active = false; wasConn = false;
-  hp->set(HW_WIFI, HwState::OFF, "Wi-Fi desligado nas configuracoes.");
+  active = false; wasConn = false; failed = false;
+  report();
 }
 
 void Net::setCredentials(const char* ssid, const char* pass) {

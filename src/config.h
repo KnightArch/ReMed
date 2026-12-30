@@ -2,7 +2,7 @@
 // ReMed - central configuration: pins, limits, timings.
 #include <Arduino.h>
 
-#define REMED_VERSION "0.1.1"
+#define REMED_VERSION "0.1.2"
 
 // ---- Capacity --------------------------------------------------------------
 // Raise to 100 if needed: RAM/flash cost is tiny (~100 bytes per medicine).
@@ -18,6 +18,9 @@ constexpr int MED_NAME_LEN = 20;
 #ifndef DISPLAY_DRIVER
 #define DISPLAY_DRIVER DISPLAY_AUTO
 #endif
+
+// Screen rotation for any display: 0 = normal, 1 = 90, 2 = 180, 3 = 270 degrees
+constexpr int DISPLAY_ROTATION = 0;
 
 // ---- Pins (ESP32-S3-DevKitC-1) -----------------------------------------------
 // ST7789 on the default FSPI pins. Most 1.3" 240x240 modules have NO CS pin:
