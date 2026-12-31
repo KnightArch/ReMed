@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <Arduino.h>
 #include "Storage.h"
@@ -21,6 +23,7 @@ class Net {
   int otaPercent() const;                 // -1 when no OTA in progress
   void setEnabled(bool on);
   void setCredentials(const char* ssid, const char* pass);
+  void forget();                          // remove the saved network
   WifiState state() const;
   const char* stateText() const;                 // "DESLIGADO" / "LIGADO" / "DESCONECTADO" / "CONECTADO"
   void describe(char* out, size_t n) const;      // what is happening / what to check

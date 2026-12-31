@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Alerts.h"
 
 bool Alerts::occurrence(const Med& m, int tzMin, uint32_t nowUtc, int dayOffset, uint32_t& out) {
@@ -22,6 +24,10 @@ void Alerts::evaluate() {
   uint8_t cnt = 0;
   bool dirty = false;
   uint32_t now = clock->utc();
+  const Settings& c = store->cfg;
+  const uint32_t modS = (uint32_t)c.alertModerateMin * ALERT_UNIT_S;
+  const uint32_t sevS = (uint32_t)c.alertSevereMin * ALERT_UNIT_S;
+  const uint32_t missS = (uint32_t)c.alertMissedMin * ALERT_UNIT_S;
 
   if (clock->valid()) {
     for (uint8_t i = 0; i < store->count; i++) {
@@ -35,14 +41,14 @@ void Alerts::evaluate() {
       }
       if (!sched || sched <= m.handled || sched <= m.since) continue;
       uint32_t late = now - sched;
-      if (late > ALERT_MISSED_AFTER_S) {           // too late: log as missed and stop nagging
+      if (late > missS) {           // too late: log as missed and stop nagging
         m.handled = sched;
         store->logEvent(now, 'M', m.name);
         dirty = true;
         continue;
       }
-      Level lv = late >= ALERT_SEVERE_AFTER_S ? Level::SEVERE
-               : late >= ALERT_MODERATE_AFTER_S ? Level::MODERATE : Level::DUE;
+      Level lv = late >= sevS ? Level::SEVERE
+               : late >= modS ? Level::MODERATE : Level::DUE;
       cnt++;
       if (best.med < 0 || late > best.late) { best.med = i; best.sched = sched; best.late = late; best.level = lv; }
     }
@@ -85,7 +91,7 @@ void Alerts::confirmTop() {
 }
 
 void Alerts::snooze() {
-  snoozeUntil = clock->utc() + SNOOZE_S;
+  snoozeUntil = clock->utc() + (uint32_t)store->cfg.snoozeMin * ALERT_UNIT_S;
   buzzer->stop();
 }
 

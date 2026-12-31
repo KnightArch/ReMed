@@ -1,6 +1,9 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Storage.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
+#include "TimeZones.h"
 
 static const char* F_MEDS = "/meds.json";
 static const char* F_SET  = "/settings.json";
@@ -32,6 +35,29 @@ void Storage::loadSettings() {
   cfg.sound = doc["snd"] | true;
   cfg.wifiOn = doc["wifi"] | true;
   cfg.rotation = (uint8_t)((doc["rot"] | (int)DISPLAY_ROTATION) & 3);
+  strlcpy(cfg.tzId, doc["tzid"] | "", sizeof cfg.tzId);
+  if (!doc["tzid"].is<const char*>()) {        // file from an older version: map the offset to a preset
+    cfg.tzId[0] = 0;
+    for (int r = 0; r < TZ_REGION_COUNT && !cfg.tzId[0]; r++)
+      for (int z = 0; z < TZ_REGIONS[r].count; z++)
+        if (TZ_REGIONS[r].zones[z].utcOffsetMin == cfg.tzMin) {
+          strlcpy(cfg.tzId, TZ_REGIONS[r].zones[z].id, sizeof cfg.tzId);
+          break;
+        }
+  }
+  cfg.brightAuto = doc["ba"] | true;
+  cfg.brightPct = (uint8_t)constrain((int)(doc["bp"] | 100), 10, 100);
+  cfg.alertModerateMin = doc["am"] | (int)DEFAULT_MODERATE_MIN;
+  cfg.alertSevereMin   = doc["as"] | (int)DEFAULT_SEVERE_MIN;
+  cfg.alertMissedMin   = doc["ax"] | (int)DEFAULT_MISSED_MIN;
+  cfg.snoozeMin        = doc["sn"] | (int)DEFAULT_SNOOZE_MIN;
+  if (!(cfg.alertModerateMin > 0 && cfg.alertModerateMin < cfg.alertSevereMin &&
+        cfg.alertSevereMin < cfg.alertMissedMin) || cfg.snoozeMin == 0) {
+    cfg.alertModerateMin = DEFAULT_MODERATE_MIN;   // inconsistent file: back to safe defaults
+    cfg.alertSevereMin = DEFAULT_SEVERE_MIN;
+    cfg.alertMissedMin = DEFAULT_MISSED_MIN;
+    cfg.snoozeMin = DEFAULT_SNOOZE_MIN;
+  }
   strlcpy(cfg.ssid, doc["ssid"] | "", sizeof cfg.ssid);
   strlcpy(cfg.pass, doc["pass"] | "", sizeof cfg.pass);
 }
@@ -43,6 +69,13 @@ bool Storage::saveSettings() {
   doc["snd"] = cfg.sound;
   doc["wifi"] = cfg.wifiOn;
   doc["rot"] = cfg.rotation;
+  doc["tzid"] = cfg.tzId;
+  doc["ba"] = cfg.brightAuto;
+  doc["bp"] = cfg.brightPct;
+  doc["am"] = cfg.alertModerateMin;
+  doc["as"] = cfg.alertSevereMin;
+  doc["ax"] = cfg.alertMissedMin;
+  doc["sn"] = cfg.snoozeMin;
   doc["ssid"] = cfg.ssid;
   doc["pass"] = cfg.pass;
   File f = LittleFS.open("/settings.tmp", "w");

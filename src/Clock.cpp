@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Clock.h"
 #include <sys/time.h>
 
@@ -44,6 +46,7 @@ void Clock::begin(Health& h, int tz) {
 void Clock::setUtc(uint32_t t, TimeSource s) {
   setSystem(t);
   src = s;
+  lastSyncUtc = t;
   if (rtcOk) rtc.adjust(DateTime(t));
 }
 
@@ -55,6 +58,7 @@ void Clock::setLocal(int y, int mo, int d, int h, int mi) {
 void Clock::ntpSynced() {
   if (!valid()) return;
   src = TimeSource::NTP;
+  lastSyncUtc = utc();
   if (rtcOk) rtc.adjust(DateTime((uint32_t)time(nullptr)));
   Serial.println("[Hora] Sincronizada por NTP e gravada no RTC");
 }

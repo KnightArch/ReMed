@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 // PWM/tone helpers that compile on Arduino-ESP32 core 2.x (channel based API)
 // and core 3.x (pin based API). Channels are explicit so the buzzer and the

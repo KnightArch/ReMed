@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 // Shared implementation for every Adafruit_GFX based panel.
 #include <Adafruit_GFX.h>

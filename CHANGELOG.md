@@ -1,5 +1,31 @@
 # ReMed changelog
 
+## 0.1.5 - 2026-12-31
+Added
+- SPDX license headers (`AGPL-3.0-or-later`, copyright 2026 KnightArch) in every source file.
+- Wi-Fi serial command now uses `wifi NAME:PASSWORD` (split at the first colon). Also `wifi ssid NAME` +
+  `wifi pass PASSWORD` for names with a colon, and `wifi forget` / `wifi status`.
+  A wrongly formatted command is rejected with a message; the password is never printed or shown.
+- NTP check: *Configuracoes > Hora > Testar sincronia* (measures the deviation without changing the clock)
+  and *Sincronizar agora* (sets the system clock and the RTC). Green up to 2 s, yellow up to 60 s, red above
+  that or on any error (no Wi-Fi, DNS, timeout, invalid reply). Serial commands `ntp` and `ntp sync`.
+- Settings menus: *Hora*, *Alertas* (moderate, severe, missed, snooze times), *Tela* (rotation, manual or
+  automatic brightness), *Som*, *Wi-Fi*. Alert settings are saved in flash.
+- Time zone presets (Brazil: Noronha, Brasilia, Manaus, Acre) plus manual offset. The table in
+  `src/TimeZones.cpp` is ready for more zones: see `docs/ADDING_TIME_ZONES.md`.
+- Documentation: `README.md` (replaces `README.txt`), `docs/WIRING.md`, `docs/ROADMAP.md`,
+  `docs/ADDING_TIME_ZONES.md`. The missed-dose rule is documented in the README and on the device.
+
+Changed
+- `ALERT_*_AFTER_S` and `SNOOZE_S` were removed from `config.h`; they are now defaults (`DEFAULT_*_MIN`) for
+  settings stored in flash. New `ALERT_UNIT_S` (60) lets bench tests use seconds instead of minutes.
+- Settings menu reorganized into submenus. Settings saved by older versions are migrated automatically
+  (the saved time zone offset is mapped to a preset).
+
+Fixed
+- A badly formatted Wi-Fi command saved the whole text, including the password, as the network name and
+  showed it on screen.
+
 ## 0.1.4 - 2026-11-22
 - Fixed the buzzer transistor overheating: new BUZZER_ACTIVE_LOW setting (config.h, default true)
   holds the signal HIGH while silent, and the pauses between beeps now switch the output off.

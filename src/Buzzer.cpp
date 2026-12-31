@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Buzzer.h"
 #include "config.h"
 #include "Pwm.h"

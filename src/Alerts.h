@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <Arduino.h>
 #include "config.h"
@@ -26,7 +28,7 @@ class Alerts {
   bool snoozed() const { return snoozeUntil > clock->utc(); }
 
   void confirmTop();                   // "taken"
-  void snooze();                       // silence for SNOOZE_S
+  void snooze();                       // silence for the configured snooze time
   bool nextDose(uint32_t& whenUtc, int& medIdx) const;
 
   // Scheduled time (UTC) of med `m` on local day (today + dayOffset), if it runs that weekday.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Net.h"
 #include <WiFi.h>
 #include <ArduinoOTA.h>
@@ -90,7 +92,7 @@ void Net::start() {
 
 void Net::onConnected() {
   failed = false;
-  configTime(0, 0, "pool.ntp.org", "time.google.com", "a.st1.ntp.br");
+  configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2, NTP_SERVER_3);
   if (!otaStarted) {
     ArduinoOTA.setHostname(OTA_HOSTNAME);
     ArduinoOTA.setPassword(OTA_PASSWORD);
@@ -142,4 +144,14 @@ void Net::setCredentials(const char* ssid, const char* pass) {
   st->saveSettings();
   WiFi.disconnect();
   start();
+}
+
+void Net::forget() {
+  st->cfg.ssid[0] = 0;
+  st->cfg.pass[0] = 0;
+  st->saveSettings();
+  WiFi.disconnect(true, false);
+  WiFi.mode(WIFI_OFF);
+  active = false; wasConn = false; failed = false;
+  report();
 }

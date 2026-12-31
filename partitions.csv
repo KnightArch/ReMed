@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 KnightArch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # ReMed partition table for ESP32-S3 N16R8 (16 MB flash). Picked up automatically from the sketch folder.
 # Name,    Type, SubType,  Offset,   Size,     Flags
 nvs,       data, nvs,      0x9000,   0x5000,

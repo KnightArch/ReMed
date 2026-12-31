@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <Arduino.h>
 #include "config.h"
@@ -15,10 +17,17 @@ struct Med {
 };
 
 struct Settings {
-  int16_t tzMin = -180;
+  int16_t tzMin = -180;                  // offset from UTC in minutes (see TimeZones.h)
+  char tzId[32] = "America/Sao_Paulo";   // preset id, "" = manual offset
   bool sound = true;
   bool wifiOn = true;
   uint8_t rotation = DISPLAY_ROTATION;   // 0..3
+  bool brightAuto = true;                // true = follow the light sensor
+  uint8_t brightPct = 100;               // manual brightness, 10..100 %
+  uint16_t alertModerateMin = DEFAULT_MODERATE_MIN;   // minutes late
+  uint16_t alertSevereMin   = DEFAULT_SEVERE_MIN;
+  uint16_t alertMissedMin   = DEFAULT_MISSED_MIN;
+  uint16_t snoozeMin        = DEFAULT_SNOOZE_MIN;
   char ssid[33] = {0};
   char pass[65] = {0};    // stored in clear text in flash
 };

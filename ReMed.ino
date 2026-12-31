@@ -1,4 +1,6 @@
-// ReMed - medicine reminder (Arduino IDE 2.x sketch). See README.txt for IDE settings.
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// ReMed - medicine reminder (Arduino IDE 2.x sketch). See README.md for IDE settings.
 #include <Arduino.h>
 #include <Wire.h>
 #include "src/App.h"
@@ -36,39 +38,87 @@ static IDisplay* createDisplay(Health& h) {
   return new DisplayNull();
 }
 
-// ---- USB serial console (115200): handy for Wi-Fi setup and troubleshooting ----
+// ---- USB serial console (115200, line ending "Newline"): Wi-Fi setup and troubleshooting ----
+// The password is never printed by the firmware. (The Serial Monitor shows what YOU type.)
 static String lineBuf;
+static String pendingSsid;   // used by "wifi ssid NAME" followed by "wifi pass PASSWORD"
+
+static void saveWifi(const String& ssid, const String& pass) {
+  if (ssid.length() < 1 || ssid.length() > 32) {
+    Serial.println("Nome da rede invalido (use de 1 a 32 caracteres).");
+    return;
+  }
+  if (pass.length() != 0 && (pass.length() < 8 || pass.length() > 63)) {
+    Serial.printf("Senha invalida: tem %u caracteres, mas redes WPA exigem de 8 a 63 (ou vazia para rede aberta).\n",
+                  (unsigned)pass.length());
+    return;
+  }
+  app.net.setCredentials(ssid.c_str(), pass.c_str());
+  Serial.printf("Rede '%s' salva (%s). Conectando...\n", ssid.c_str(), pass.length() ? "com senha" : "rede aberta");
+}
+
+static void cmdWifi(String a) {
+  a.trim();
+  if (a == "on") { app.net.setEnabled(true); return; }
+  if (a == "off") { app.net.setEnabled(false); return; }
+  if (a == "forget") { app.net.forget(); Serial.println("Rede esquecida."); return; }
+  if (a.length() == 0 || a == "status") {
+    Serial.printf("Wi-Fi: %s | rede: %s | IP: %s\n", app.net.stateText(),
+                  app.store.cfg.ssid[0] ? app.store.cfg.ssid : "(nenhuma)", app.net.ip().c_str());
+    return;
+  }
+  if (a.startsWith("ssid ")) {                    // for names that contain ':'
+    pendingSsid = a.substring(5);
+    pendingSsid.trim();
+    if (!pendingSsid.length()) { Serial.println("Informe o nome: wifi ssid NOME"); return; }
+    Serial.println("Nome guardado. Agora envie: wifi pass SENHA   (ou so 'wifi pass' para rede aberta)");
+    return;
+  }
+  if (a == "pass" || a.startsWith("pass ")) {
+    if (!pendingSsid.length()) { Serial.println("Envie antes o nome: wifi ssid NOME"); return; }
+    saveWifi(pendingSsid, a.length() > 4 ? a.substring(5) : String(""));
+    pendingSsid = "";
+    return;
+  }
+  int c = a.indexOf(':');                          // wifi NAME:PASSWORD (split at the FIRST colon)
+  if (c < 1) {
+    if (a.indexOf('|') >= 0) Serial.println("O formato mudou: use ':' no lugar de '|'  ->  wifi NOME:SENHA");
+    else Serial.println("Formato: wifi NOME:SENHA   (rede aberta: wifi NOME:)   ou veja 'help'");
+    return;
+  }
+  saveWifi(a.substring(0, c), a.substring(c + 1));
+}
 
 static void handleLine(String s) {
   s.trim();
   if (!s.length()) return;
   if (s == "help") {
-    Serial.println("Comandos: diag | time | settime AAAA-MM-DD HH:MM | wifi NOME|SENHA | wifi on | wifi off | reboot");
+    Serial.println("Comandos:");
+    Serial.println("  wifi NOME:SENHA        salva a rede (rede aberta: wifi NOME:)");
+    Serial.println("  wifi ssid NOME  +  wifi pass SENHA   (para nomes com ':')");
+    Serial.println("  wifi on | off | forget | status");
+    Serial.println("  ntp                    testa a hora com servidores NTP");
+    Serial.println("  ntp sync               testa e ajusta a hora (relogio e RTC)");
+    Serial.println("  time | settime AAAA-MM-DD HH:MM | diag | reboot");
   } else if (s == "diag") {
     app.health.printReport(Serial);
   } else if (s == "time") {
     tm t;
     Clock::breakDown(app.clock.local(), t);
-    Serial.printf("Hora local: %04d-%02d-%02d %02d:%02d:%02d (valida=%d, fuso=%d min)\n",
+    Serial.printf("Hora local: %04d-%02d-%02d %02d:%02d:%02d (valida=%d, fuso=%d min, fonte=%s)\n",
                   t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec,
-                  app.clock.valid(), app.clock.tzMin);
+                  app.clock.valid(), app.clock.tzMin, app.clock.sourceName());
   } else if (s.startsWith("settime ")) {
     int y, mo, d, h, mi;
     if (sscanf(s.c_str() + 8, "%d-%d-%d %d:%d", &y, &mo, &d, &h, &mi) == 5) {
       app.clock.setLocal(y, mo, d, h, mi);
       Serial.println("Hora ajustada.");
     } else Serial.println("Formato: settime AAAA-MM-DD HH:MM");
-  } else if (s == "wifi on") {
-    app.net.setEnabled(true);
-  } else if (s == "wifi off") {
-    app.net.setEnabled(false);
-  } else if (s.startsWith("wifi ")) {
-    String a = s.substring(5);
-    int p = a.indexOf('|');
-    String ssid = p < 0 ? a : a.substring(0, p);
-    String pass = p < 0 ? "" : a.substring(p + 1);
-    app.net.setCredentials(ssid.c_str(), pass.c_str());
-    Serial.printf("Rede '%s' salva. Conectando...\n", ssid.c_str());
+  } else if (s == "ntp" || s == "ntp sync") {
+    app.ntp.start(s == "ntp sync");
+    Serial.println("Consultando servidores NTP... (o resultado aparece em instantes)");
+  } else if (s == "wifi" || s.startsWith("wifi ")) {
+    cmdWifi(s.length() > 4 ? s.substring(5) : String(""));
   } else if (s == "reboot") {
     ESP.restart();
   } else {
@@ -108,6 +158,7 @@ void setup() {
   if (app.health.get(HW_DISPLAY).state == HwState::FAIL) app.buzzer.beepError();
   app.alerts.begin(&app.store, &app.clock, &app.buzzer);
   app.net.begin(&app.store, &app.clock, &app.health);
+  app.ntp.begin(&app.clock, &app.net);
 
   ui.begin(app.disp);
   ui.bootScreen();
@@ -124,15 +175,19 @@ void loop() {
   app.alerts.update();
   app.light.update();
   app.net.loop();
+  app.ntp.poll();
   ui.loop();
   pollSerial();
 
-  // Automatic brightness (full brightness while an alert is active)
+  // Brightness: full during moderate/severe alerts, otherwise automatic (light sensor) or manual
   static uint32_t lastBr = 0;
   static int curBr = -100;
   if (millis() - lastBr > 500) {
     lastBr = millis();
-    int br = app.alerts.level() >= Level::MODERATE ? 255 : app.light.brightness();
+    int br;
+    if (app.alerts.level() >= Level::MODERATE) br = 255;
+    else if (app.store.cfg.brightAuto) br = app.light.brightness();
+    else br = (int)app.store.cfg.brightPct * 255 / 100;
     if (abs(br - curBr) >= 6) { app.disp->setBrightness((uint8_t)br); curBr = br; }
   }
   delay(2);

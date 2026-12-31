@@ -1,8 +1,10 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 // ReMed - central configuration: pins, limits, timings.
 #include <Arduino.h>
 
-#define REMED_VERSION "0.1.4"
+#define REMED_VERSION "0.1.5"
 
 // ---- Capacity --------------------------------------------------------------
 // Raise to 100 if needed: RAM/flash cost is tiny (~100 bytes per medicine).
@@ -56,17 +58,33 @@ constexpr int LEDC_CH_BUZZER    = 0;
 constexpr int LEDC_CH_BACKLIGHT = 2;
 
 // ---- Alerts ------------------------------------------------------------------
-constexpr uint32_t ALERT_MODERATE_AFTER_S = 15 * 60;
-constexpr uint32_t ALERT_SEVERE_AFTER_S   = 60 * 60;
-constexpr uint32_t ALERT_MISSED_AFTER_S   = 4 * 3600;  // after this the dose is logged as missed
-constexpr uint32_t SNOOZE_S               = 5 * 60;
-constexpr uint16_t BUZZER_BASE_HZ         = 2700;      // passive 12 mm buzzer; piezo AT-3040 prefers ~4000
+// Defaults for the values editable in Configuracoes > Alertas (the menu choice is saved in flash).
+// A dose that stays unconfirmed is: DUE at its time, MODERATE after DEFAULT_MODERATE_MIN,
+// SEVERE after DEFAULT_SEVERE_MIN and logged as MISSED (alert stops) after DEFAULT_MISSED_MIN.
+constexpr uint16_t DEFAULT_MODERATE_MIN = 15;
+constexpr uint16_t DEFAULT_SEVERE_MIN   = 60;
+constexpr uint16_t DEFAULT_MISSED_MIN   = 240;
+constexpr uint16_t DEFAULT_SNOOZE_MIN   = 5;
+// Seconds per "minute" of the alert settings. 60 = real minutes.
+// For bench tests set it to 1 (a 15 "minute" threshold then lasts 15 seconds).
+// Always set it back to 60 before a release.
+constexpr uint32_t ALERT_UNIT_S = 60;
+constexpr uint16_t BUZZER_BASE_HZ = 2700;      // passive 12 mm buzzer; piezo AT-3040 prefers ~4000
 
 // ---- UI ------------------------------------------------------------------------
 constexpr uint32_t IDLE_HOME_MS = 60000;   // go back to Home after 60 s without key presses
 
 // ---- Time ----------------------------------------------------------------------
 constexpr uint32_t MIN_VALID_EPOCH = 1735689600UL;  // 2025-01-01 00:00 UTC: anything older is "not set"
+
+// ---- NTP check (Configuracoes > Hora > Testar sincronia) -------------------------------
+constexpr int32_t  NTP_OK_TOLERANCE_MS  = 2000;   // |offset| <= 2 s            -> green  (synchronized)
+constexpr int32_t  NTP_WARN_TOLERANCE_S = 60;     // 2 s < |offset| <= 60 s     -> yellow (small deviation)
+                                                  // larger offset or any error -> red    (wrong time / failure)
+constexpr uint32_t NTP_TIMEOUT_MS       = 3000;   // wait for each server before trying the next
+#define NTP_SERVER_1 "pool.ntp.org"
+#define NTP_SERVER_2 "time.google.com"
+#define NTP_SERVER_3 "a.st1.ntp.br"
 
 // ---- OTA -------------------------------------------------------------------------
 // CHANGE THIS and the matching --auth value in platformio.ini.

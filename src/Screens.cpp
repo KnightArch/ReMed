@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 KnightArch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // All concrete screens. Navigation tree (max depth 4):
 //   Home(0) > Menu(1) > Medicamentos(2) > [Medicamento](3) > editing a field / name editor(4)
 //                     > Configuracoes(2) > Hora e data / Fuso / Wi-Fi (3)
 //                     > Historico(2) / Diagnostico(2)
 #include "Screens.h"
 #include "App.h"
+#include "TimeZones.h"
 
 #define HINT_NAV  "Verde=OK Verm=Voltar"
 #define HINT_EDIT "Pretos=muda Verde=OK"
@@ -494,31 +497,90 @@ class DateTimeScreen : public Screen {
 };
 
 // ============================ Time zone ============================
+// One flat list (keeps the menu tree within 4 levels):
+//   row 0           "Regiao: <name>"  -> OK cycles through the regions
+//   next rows       the zones of that region (add more in TimeZones.cpp)
+//   last row        "Manual"           -> OK edits UTC offset in 30 minute steps
 class TzScreen : public Screen {
-  int v = app.clock.tzMin;
+  int region = 0;
+  Cursor cur;
+  bool manual = false;
+  int mv;
+
+  int zoneCount() const { return TZ_REGIONS[region].count; }
+  int total() const { return zoneCount() + 2; }
+  static void fmtOff(char* o, size_t n, int mins) {
+    int a = mins < 0 ? -mins : mins;
+    snprintf(o, n, "%c%02d:%02d", mins < 0 ? '-' : '+', a / 60, a % 60);
+  }
+  void apply(int off, const char* id) {
+    app.clock.tzMin = off;
+    app.store.cfg.tzMin = (int16_t)off;
+    strlcpy(app.store.cfg.tzId, id, sizeof app.store.cfg.tzId);
+    app.store.saveSettings();
+    app.alerts.refresh();
+  }
 
  public:
-  bool editing() const override { return true; }
-  void onButton(Btn b) override {
-    if (b == Btn::UP) v = min(v + 30, 840);
-    else if (b == Btn::DOWN) v = max(v - 30, -720);
-    else if (b == Btn::ENTER) {
-      app.clock.tzMin = v;
-      app.store.cfg.tzMin = (int16_t)v;
-      app.store.saveSettings();
-      app.alerts.refresh();
-      ui.pop();
-    } else if (b == Btn::BACK) ui.pop();
+  TzScreen() : mv(app.clock.tzMin) {
+    int r = 0;
+    if (tzFindById(app.store.cfg.tzId, &r)) region = r;
   }
+  bool editing() const override { return manual; }
+
+  void onButton(Btn b) override {
+    if (manual) {
+      if (b == Btn::UP) mv = min(mv + 30, 840);
+      else if (b == Btn::DOWN) mv = max(mv - 30, -720);
+      else if (b == Btn::ENTER) { apply(mv, ""); manual = false; }
+      else if (b == Btn::BACK) manual = false;
+      return;
+    }
+    if (b == Btn::UP) cur.move(-1, total(), ui.vis());
+    else if (b == Btn::DOWN) cur.move(1, total(), ui.vis());
+    else if (b == Btn::BACK) ui.pop();
+    else if (b == Btn::ENTER) {
+      if (cur.sel == 0) {
+        region = (region + 1) % TZ_REGION_COUNT;
+        cur.top = 0;
+      } else if (cur.sel <= zoneCount()) {
+        const TzZone& z = TZ_REGIONS[region].zones[cur.sel - 1];
+        apply(z.utcOffsetMin, z.id);
+        ui.pop();
+      } else {
+        manual = true;
+        mv = app.clock.tzMin;
+      }
+    }
+  }
+
   void draw() override {
     ui.header("Fuso horario");
-    char s[24];
-    int a = v < 0 ? -v : v;
-    snprintf(s, sizeof s, "UTC%c%02d:%02d", v < 0 ? '-' : '+', a / 60, a % 60);
-    ui.row(2, s, Style::ACCENT);
-    ui.row(3, "Brasilia = UTC-03:00", Style::DIM);
-    ui.blank(4, ui.nRows - 1);
-    ui.hint(HINT_EDIT);
+    for (int i = 0; i < ui.vis(); i++) {
+      int k = cur.top + i;
+      bool sel = (k == cur.sel);
+      char l[40], r[12] = "";
+      if (k >= total()) { ui.row(1 + i, ""); continue; }
+      if (k == 0) {
+        snprintf(l, sizeof l, "Regiao: %s", TZ_REGIONS[region].name);
+        ui.rowLR(1 + i, l, ">", Style::NORMAL, sel);
+      } else if (k <= zoneCount()) {
+        const TzZone& z = TZ_REGIONS[region].zones[k - 1];
+        bool current = strcmp(z.id, app.store.cfg.tzId) == 0;
+        snprintf(l, sizeof l, "%s%s", current ? "*" : " ", z.name);
+        fmtOff(r, sizeof r, z.utcOffsetMin);
+        ui.rowLR(1 + i, l, r, Style::NORMAL, sel);
+      } else if (manual) {
+        fmtOff(r, sizeof r, mv);
+        snprintf(l, sizeof l, "Manual: UTC%s", r);
+        ui.row(1 + i, l, Style::WARN);
+      } else {
+        bool isManual = app.store.cfg.tzId[0] == 0;
+        snprintf(l, sizeof l, "%sManual (UTC +/-)", isManual ? "*" : " ");
+        ui.row(1 + i, l, Style::NORMAL, sel);
+      }
+    }
+    ui.hint(manual ? HINT_EDIT : HINT_NAV);
   }
 };
 
@@ -706,15 +768,172 @@ class RotationScreen : public Screen {
   }
 };
 
+// ============================ Generic choice list ============================
+struct ChoiceOpt { const char* label; int value; };
+
+// Pick one value from a list. Options outside (lo, hi) are hidden, which keeps the alert
+// thresholds consistent (moderate < severe < missed).
+class ChoiceScreen : public Screen {
+  const char* title;
+  ChoiceOpt opts[16];
+  uint8_t n = 0;
+  int curVal;
+  void (*onPick)(int);
+  Cursor cur;
+
+ public:
+  ChoiceScreen(const char* t, const ChoiceOpt* all, uint8_t cnt, int current, void (*pick)(int),
+               int lo = -32768, int hi = 32767)
+      : title(t), curVal(current), onPick(pick) {
+    for (uint8_t i = 0; i < cnt && n < 16; i++)
+      if (all[i].value > lo && all[i].value < hi) opts[n++] = all[i];
+    for (uint8_t i = 0; i < n; i++)
+      if (opts[i].value == current) cur.sel = i;
+    cur.clamp(n, ui.vis());
+  }
+  void onButton(Btn b) override {
+    if (b == Btn::UP) cur.move(-1, n, ui.vis());
+    else if (b == Btn::DOWN) cur.move(1, n, ui.vis());
+    else if (b == Btn::BACK) ui.pop();
+    else if (b == Btn::ENTER && n) { onPick(opts[cur.sel].value); ui.pop(); }
+  }
+  void draw() override {
+    ui.header(title);
+    if (!n) {
+      ui.row(2, "Nenhuma opcao valida", Style::DIM);
+      ui.row(3, "Mude antes os outros", Style::DIM);
+      ui.row(4, "tempos de alerta.", Style::DIM);
+      ui.blank(5, ui.nRows - 1);
+      ui.hint(HINT_NAV);
+      return;
+    }
+    for (int i = 0; i < ui.vis(); i++) {
+      int k = cur.top + i;
+      if (k < n) ui.rowLR(1 + i, opts[k].label, opts[k].value == curVal ? "*" : "", Style::NORMAL, k == cur.sel);
+      else ui.row(1 + i, "");
+    }
+    ui.hint(HINT_NAV);
+  }
+};
+
+// ============================ Information text ============================
+class InfoScreen : public Screen {
+  const char* title;
+  char text[260];
+
+ public:
+  InfoScreen(const char* t, const char* body) : title(t) { strlcpy(text, body, sizeof text); }
+  void onButton(Btn b) override { if (b == Btn::BACK || b == Btn::ENTER) ui.pop(); }
+  void draw() override {
+    ui.header(title);
+    ui.wrap(1, ui.nRows - 1, text);
+    ui.hint("Verm=Voltar");
+  }
+};
+
+// ============================ NTP test / sync ============================
+static void fmtOffset(char* o, size_t n, int64_t ms) {
+  char sg = ms < 0 ? '-' : '+';
+  int64_t a = ms < 0 ? -ms : ms;
+  if (a < 60000) snprintf(o, n, "%c%.1f s", sg, a / 1000.0);
+  else if (a < 3600000LL) snprintf(o, n, "%c%.1f min", sg, a / 60000.0);
+  else if (a < 86400000LL) snprintf(o, n, "%c%.1f h", sg, a / 3600000.0);
+  else snprintf(o, n, "%c%.1f dias", sg, a / 86400000.0);
+}
+
+class NtpScreen : public Screen {
+  bool apply;
+  uint32_t lastDraw = 0;
+  NtpStatus lastSt = NtpStatus::IDLE;
+
+ public:
+  explicit NtpScreen(bool applyNow) : apply(applyNow) { app.ntp.start(applyNow); }
+
+  bool needsRedraw() override {
+    NtpStatus st = app.ntp.status();
+    if (st != lastSt) { lastSt = st; return true; }
+    if (st == NtpStatus::RUNNING && millis() - lastDraw > 400) return true;
+    return false;
+  }
+  void onButton(Btn b) override {
+    if (b == Btn::BACK) ui.pop();
+    else if (b == Btn::ENTER && app.ntp.status() != NtpStatus::RUNNING) app.ntp.start(apply);
+  }
+  void draw() override {
+    lastDraw = millis();
+    ui.header(apply ? "Sincronizar agora" : "Testar sincronia");
+    char s[64];
+    snprintf(s, sizeof s, "Wi-Fi: %s", app.net.stateText());
+    ui.row(1, s, wifiStyle(app.net.state()));
+
+    NtpStatus st = app.ntp.status();
+    if (st == NtpStatus::RUNNING || st == NtpStatus::IDLE) {
+      int dots = (millis() / 400) % 4;
+      snprintf(s, sizeof s, "Consultando%.*s", dots, "...");
+      ui.row(2, s, Style::ACCENT);
+      snprintf(s, sizeof s, "Servidor %d/%d", app.ntp.serverIndex(), NtpCheck::serverCount());
+      ui.row(3, s, Style::DIM);
+      ui.blank(4, ui.nRows - 1);
+      ui.hint("Verm=Voltar");
+      return;
+    }
+    const NtpResult& r = app.ntp.result();
+    if (!r.ok) {
+      ui.row(2, "FALHA", Style::ALERT, true);
+      ui.wrap(3, ui.nRows - 1, NtpCheck::errorText(r.err));
+    } else {
+      NtpGrade g = app.ntp.grade();
+      const char* txt = r.applied ? "HORA AJUSTADA" : g == NtpGrade::GOOD ? "SINCRONIZADO"
+                        : g == NtpGrade::WARN ? "DESVIO PEQUENO" : "HORA ERRADA";
+      Style sty = g == NtpGrade::GOOD ? Style::GOOD : g == NtpGrade::WARN ? Style::WARN : Style::ALERT;
+      ui.row(2, txt, sty, true);
+      char off[24];
+      fmtOffset(off, sizeof off, r.offsetMs);
+      snprintf(s, sizeof s, "Desvio: %s", off);
+      ui.row(3, s);
+      snprintf(s, sizeof s, "Servidor: %s", r.server);
+      ui.row(4, s, Style::DIM);
+      snprintf(s, sizeof s, "Atraso rede: %d ms", (int)r.rttMs);
+      ui.row(5, s, Style::DIM);
+      ui.row(6, r.applied ? "Relogio e RTC ajustados" : g == NtpGrade::GOOD ? "Dentro da tolerancia"
+                          : "Use: Sincronizar agora", Style::DIM);
+      int row = 7;
+      if (ui.nRows >= 11) {
+        snprintf(s, sizeof s, "Fonte: %s", app.clock.sourceName());
+        ui.row(row++, s, Style::DIM);
+        uint32_t ls = app.clock.lastSync();
+        if (ls) {
+          tm t;
+          Clock::breakDown(ls + (int32_t)app.clock.tzMin * 60, t);
+          snprintf(s, sizeof s, "Ajuste: %02d/%02d %02d:%02d", t.tm_mday, t.tm_mon + 1, t.tm_hour, t.tm_min);
+        } else snprintf(s, sizeof s, "Ajuste: nunca");
+        ui.row(row++, s, Style::DIM);
+      }
+      ui.blank(row, ui.nRows - 1);
+    }
+    ui.hint(apply ? "Verde=de novo Verm=<" : "Verde=testar Verm=<");
+  }
+};
+
 // ============================ Menu tables & actions ============================
+static void fmtMinutes(char* o, size_t n, unsigned m) {
+  if (m >= 60 && m % 60 == 0) snprintf(o, n, "%u h", m / 60);
+  else snprintf(o, n, "%u min", m);
+}
+
+// ---- actions: simple screens ----
 static void actMeds()      { ui.push(new MedListScreen()); }
 static void actLog()       { ui.push(new LogScreen()); }
 static void actDateTime()  { ui.push(new DateTimeScreen(false)); }
 static void actTz()        { ui.push(new TzScreen()); }
+static void actNtpTest()   { ui.push(new NtpScreen(false)); }
+static void actNtpSync()   { ui.push(new NtpScreen(true)); }
 static void actWifi()      { ui.push(new WifiScreen()); }
 static void actDiag()      { ui.push(new DiagScreen()); }
 static void actRotation()  { ui.push(new RotationScreen()); }
 static void actTestSound() { app.buzzer.test(); }
+
+// ---- sound ----
 static void actSound() {
   app.store.cfg.sound = !app.store.cfg.sound;
   app.buzzer.setEnabled(app.store.cfg.sound);
@@ -723,25 +942,114 @@ static void actSound() {
 }
 static const char* soundLabel() { return app.store.cfg.sound ? "Som: LIGADO" : "Som: DESLIGADO"; }
 
+// ---- time zone label ----
+static const char* tzLabel() {
+  static char b[32];
+  const TzZone* z = tzFindById(app.store.cfg.tzId);
+  if (z) { snprintf(b, sizeof b, "Fuso: %s", z->name); return b; }
+  int m = app.clock.tzMin, a = m < 0 ? -m : m;
+  snprintf(b, sizeof b, "Fuso: UTC%c%02d:%02d", m < 0 ? '-' : '+', a / 60, a % 60);
+  return b;
+}
+
+// ---- brightness ----
+static const ChoiceOpt OPT_BRIGHT[] = {
+  {"Automatico", 0}, {"10%", 10}, {"20%", 20}, {"30%", 30}, {"40%", 40}, {"50%", 50},
+  {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}, {"100%", 100},
+};
+static void setBright(int v) {
+  app.store.cfg.brightAuto = (v == 0);
+  if (v) app.store.cfg.brightPct = (uint8_t)v;
+  app.store.saveSettings();
+}
+static void actBright() {
+  int cur = app.store.cfg.brightAuto ? 0 : app.store.cfg.brightPct;
+  ui.push(new ChoiceScreen("Brilho", OPT_BRIGHT, sizeof(OPT_BRIGHT) / sizeof(OPT_BRIGHT[0]), cur, setBright));
+}
+static const char* brightLabel() {
+  static char b[32];
+  if (app.store.cfg.brightAuto) snprintf(b, sizeof b, "Brilho: Auto");
+  else snprintf(b, sizeof b, "Brilho: %u%%", app.store.cfg.brightPct);
+  return b;
+}
+
+// ---- alerts (times in minutes; see docs: README "Alerts and the missed-dose rule") ----
+static const ChoiceOpt OPT_MODERATE[] = {{"5 min", 5}, {"10 min", 10}, {"15 min", 15}, {"20 min", 20}, {"30 min", 30}, {"45 min", 45}};
+static const ChoiceOpt OPT_SEVERE[]   = {{"20 min", 20}, {"30 min", 30}, {"45 min", 45}, {"1 h", 60}, {"90 min", 90}, {"2 h", 120}, {"3 h", 180}};
+static const ChoiceOpt OPT_MISSED[]   = {{"1 h", 60}, {"90 min", 90}, {"2 h", 120}, {"3 h", 180}, {"4 h", 240}, {"6 h", 360}, {"8 h", 480}, {"12 h", 720}};
+static const ChoiceOpt OPT_SNOOZE[]   = {{"1 min", 1}, {"2 min", 2}, {"5 min", 5}, {"10 min", 10}, {"15 min", 15}};
+#define NOPT(a) ((uint8_t)(sizeof(a) / sizeof(a[0])))
+
+static void alertsChanged() { app.store.saveSettings(); app.alerts.refresh(); }
+static void setModerate(int v) { app.store.cfg.alertModerateMin = (uint16_t)v; alertsChanged(); }
+static void setSevere(int v)   { app.store.cfg.alertSevereMin = (uint16_t)v; alertsChanged(); }
+static void setMissed(int v)   { app.store.cfg.alertMissedMin = (uint16_t)v; alertsChanged(); }
+static void setSnooze(int v)   { app.store.cfg.snoozeMin = (uint16_t)v; alertsChanged(); }
+
+static void actModerate() {
+  const Settings& c = app.store.cfg;
+  ui.push(new ChoiceScreen("Alerta moderado", OPT_MODERATE, NOPT(OPT_MODERATE), c.alertModerateMin, setModerate, 0, c.alertSevereMin));
+}
+static void actSevere() {
+  const Settings& c = app.store.cfg;
+  ui.push(new ChoiceScreen("Alerta grave", OPT_SEVERE, NOPT(OPT_SEVERE), c.alertSevereMin, setSevere, c.alertModerateMin, c.alertMissedMin));
+}
+static void actMissed() {
+  const Settings& c = app.store.cfg;
+  ui.push(new ChoiceScreen("Dose esquecida", OPT_MISSED, NOPT(OPT_MISSED), c.alertMissedMin, setMissed, c.alertSevereMin, 32767));
+}
+static void actSnooze() {
+  ui.push(new ChoiceScreen("Soneca", OPT_SNOOZE, NOPT(OPT_SNOOZE), app.store.cfg.snoozeMin, setSnooze));
+}
+static void actMissedInfo() {
+  char t[24], body[200];
+  fmtMinutes(t, sizeof t, app.store.cfg.alertMissedMin);
+  snprintf(body, sizeof body,
+           "Sem confirmar apos %s, a dose vira ESQUECIDA: o alerta para e o Historico anota ESQUECEU.", t);
+  ui.push(new InfoScreen("Regra da esquecida", body));
+}
+static const char* lblModerate() { static char b[32], t[16]; fmtMinutes(t, sizeof t, app.store.cfg.alertModerateMin); snprintf(b, sizeof b, "Moderado: %s", t); return b; }
+static const char* lblSevere()   { static char b[32], t[16]; fmtMinutes(t, sizeof t, app.store.cfg.alertSevereMin);   snprintf(b, sizeof b, "Grave: %s", t); return b; }
+static const char* lblMissed()   { static char b[32], t[16]; fmtMinutes(t, sizeof t, app.store.cfg.alertMissedMin);   snprintf(b, sizeof b, "Esquecida: %s", t); return b; }
+static const char* lblSnooze()   { static char b[32], t[16]; fmtMinutes(t, sizeof t, app.store.cfg.snoozeMin);        snprintf(b, sizeof b, "Soneca: %s", t); return b; }
+
+// ---- menu tree (max depth 4: Home > Menu > Configuracoes > submenu > screen) ----
+static const MenuItem TIME_MENU[] = {
+  {"Hora e data", nullptr, nullptr, 0, actDateTime},
+  {nullptr, tzLabel, nullptr, 0, actTz},
+  {"Testar sincronia", nullptr, nullptr, 0, actNtpTest},
+  {"Sincronizar agora", nullptr, nullptr, 0, actNtpSync},
+};
+static const MenuItem ALERT_MENU[] = {
+  {nullptr, lblModerate, nullptr, 0, actModerate},
+  {nullptr, lblSevere, nullptr, 0, actSevere},
+  {nullptr, lblMissed, nullptr, 0, actMissed},
+  {nullptr, lblSnooze, nullptr, 0, actSnooze},
+  {"Regra da esquecida", nullptr, nullptr, 0, actMissedInfo},
+};
 static const MenuItem SCREEN_MENU[] = {
   {"Rotacao", nullptr, nullptr, 0, actRotation},
+  {nullptr, brightLabel, nullptr, 0, actBright},
 };
-static const MenuItem SETTINGS[] = {
-  {"Hora e data", nullptr, nullptr, 0, actDateTime},
-  {"Fuso horario", nullptr, nullptr, 0, actTz},
+static const MenuItem SOUND_MENU[] = {
   {nullptr, soundLabel, nullptr, 0, actSound},
   {"Testar som", nullptr, nullptr, 0, actTestSound},
+};
+static const MenuItem SETTINGS[] = {
+  {"Hora", nullptr, TIME_MENU, NOPT(TIME_MENU), nullptr},
+  {"Alertas", nullptr, ALERT_MENU, NOPT(ALERT_MENU), nullptr},
+  {"Tela", nullptr, SCREEN_MENU, NOPT(SCREEN_MENU), nullptr},
+  {"Som", nullptr, SOUND_MENU, NOPT(SOUND_MENU), nullptr},
   {"Wi-Fi e atualizacao", nullptr, nullptr, 0, actWifi},
-  {"Tela", nullptr, SCREEN_MENU, sizeof(SCREEN_MENU) / sizeof(SCREEN_MENU[0]), nullptr},
 };
 static const MenuItem MAIN_MENU[] = {
   {"Medicamentos", nullptr, nullptr, 0, actMeds},
   {"Historico", nullptr, nullptr, 0, actLog},
-  {"Configuracoes", nullptr, SETTINGS, sizeof(SETTINGS) / sizeof(SETTINGS[0]), nullptr},
+  {"Configuracoes", nullptr, SETTINGS, NOPT(SETTINGS), nullptr},
   {"Diagnostico", nullptr, nullptr, 0, actDiag},
 };
 
 Screen* makeHome() { return new HomeScreen(); }
-Screen* makeMainMenu() { return new MenuScreen("Menu", MAIN_MENU, sizeof(MAIN_MENU) / sizeof(MAIN_MENU[0])); }
+Screen* makeMainMenu() { return new MenuScreen("Menu", MAIN_MENU, NOPT(MAIN_MENU)); }
 Screen* makeAlert() { return new AlertScreen(); }
 Screen* makeDateTime(bool firstBoot) { return new DateTimeScreen(firstBoot); }
