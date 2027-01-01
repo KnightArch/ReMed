@@ -17,7 +17,7 @@ Open an issue and include:
 1. **Firmware version:** shown in the title of the boot screen and as `REMED_VERSION` in `src/config.h`.
 2. **Environment:** Arduino IDE version, the esp32 core version (2.0.17 or 3.x) and the library versions.
 3. **Hardware:** the exact board (for example ESP32-S3-DevKitC-1 N16R8), display model, RTC and buzzer module.
-4. **Tools menu settings** that differ from the defaults in `README.txt`.
+4. **Tools menu settings** that differ from the defaults in `README.md`.
 5. **Diagnostics:** the output of the `diag` command (Serial Monitor, 115200 baud, line ending "Newline") or a photo of Menu > Diagnostico.
 6. **What you expected and what happened**, plus the steps to reproduce.
 7. A photo of the wiring for hardware problems.
@@ -32,16 +32,24 @@ Open an issue describing the problem you want to solve (not only the solution). 
 
 - **Arduino IDE 2.x** with **esp32 by Espressif** (the code must build on both **2.0.17** and **3.x**).
 - Libraries from the Library Manager: Adafruit GFX, Adafruit ST7735 and ST7789, Adafruit SSD1306, RTClib, BH1750 (Christopher Laws), ArduinoJson 7.x.
-- The Tools menu settings for the ESP32-S3 N16R8 are listed in `README.txt`. `partitions.csv` in the sketch folder defines the OTA and LittleFS layout.
+- The Tools menu settings for the ESP32-S3 N16R8 are listed in `README.md`. `partitions.csv` in the sketch folder defines the OTA and LittleFS layout.
 
 ## Code guidelines
 
+- **License header.** Every new source file (`.ino`, `.cpp`, `.h`) starts with these two lines, with the year and your name or handle on the first line:
+  ```cpp
+  // SPDX-FileCopyrightText: 2026 Your Name
+  // SPDX-License-Identifier: AGPL-3.0-or-later
+  ```
+  Do not add this header to third-party code.
 - **Hardware abstraction.** The UI talks to `IDisplay` and uses semantic `Style` values, never raw colors or driver calls. A new display is a new class in `src/hal/`.
 - **Graceful degradation.** Every hardware dependency must report to `Health` and keep the firmware running when the part is missing or fails. The message must say what to check (pins, power, wiring).
 - **No blocking code in `loop()`.** Use timers based on `millis()`. Short `delay()` calls are acceptable only during start-up.
 - **Menu depth.** Keep the menu tree at a maximum depth of four levels, and keep it usable with the four buttons (up, down, OK, back).
 - **Configuration.** Pins, limits and timings go in `src/config.h`, not scattered in the code.
 - **Compatibility.** Anything that depends on the Arduino-ESP32 core version (for example PWM) goes through a small helper such as `src/Pwm.h`.
+- **Slow or network work.** Anything that can take more than a few milliseconds (DNS, NTP, HTTP) runs in its own FreeRTOS task, like `NtpCheck`, and hands the result to the main loop.
+- **Time zones.** Add zones only by appending to the table in `src/TimeZones.cpp`, following [docs/ADDING_TIME_ZONES.md](docs/ADDING_TIME_ZONES.md).
 - **Screen text.** Until the font and language refactor lands, UI strings are Portuguese without accents (the built-in font is ASCII only). Keep strings short: the target is 20 columns.
 - **Safety of the hardware.** Do not change pin assignments or drive modes without checking the board for strapping and reserved pins. A wrong buzzer idle level can overheat a transistor.
 
@@ -58,6 +66,7 @@ There are no automated tests yet. Before opening a pull request, check on real h
 ## Pull requests
 
 - Keep each pull request focused on one change.
+- Update the documentation (`README.md`, `docs/`) when behavior, wiring or settings change.
 - Update `CHANGELOG.md`, and bump `REMED_VERSION` in `src/config.h` for user-visible changes (version numbers follow `MAJOR.MINOR.PATCH`).
 - Add any new library to [third-party-licenses.md](third-party-licenses.md). It must be compatible with AGPL-3.0.
 - Describe what changed, why, and how you tested it, including the hardware you used.
